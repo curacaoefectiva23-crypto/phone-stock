@@ -1,48 +1,49 @@
-# Phone Stock — conexión Supabase y despliegue Vercel
+# Phone Stock — actualización con recuperación y gestión de usuarios
 
-## Estado de esta entrega
-- Frontend conectado al proyecto Supabase indicado por el propietario.
-- Inicio de sesión con Supabase Auth (correo y contraseña).
-- Perfil/rol obtenido desde `public.profiles`.
-- Vendedores leen exclusivamente `products_catalog` (sin `pro_price`).
-- Administradores consultan `admin_products()` y guardan mediante `admin_save_product()`.
-- Fichas técnicas compartidas; el primer inicio de sesión de administrador carga las fichas técnicas base que falten.
-- Las altas, cambios de precio y stock se guardan en PostgreSQL.
+## Qué incluye
+- Inicio de sesión y recuperación de contraseña con Supabase Auth.
+- Panel de administración para crear cuentas, asignar roles administrador/vendedor y activar/desactivar usuarios.
+- El registro público permanece deshabilitado.
+- El endpoint `/api/admin-users` valida el token de Supabase y vuelve a comprobar en la base de datos que quien llama tenga rol `admin`.
+- La clave privada de Supabase solo se utiliza en una función de servidor de Vercel; nunca se incluye en `index.html`.
+- Se conserva la consulta de vendedores a `products_catalog`, que no expone `pro_price`.
 
-## Paso 1 — crear el administrador
-1. En Supabase, abre **Authentication → Users → Add user**.
-2. Crea tu cuenta con correo y contraseña.
-3. Copia el correo exacto que registraste.
-4. Abre **SQL Editor**, reemplaza `TU_CORREO_ADMIN@DOMINIO.COM` en `ADMIN_SETUP.sql` y ejecuta el script.
-5. Confirma que la consulta final muestre `admin`.
+## Paso 1 — Actualizar el proyecto en GitHub
+1. Descomprime el ZIP.
+2. Sube y reemplaza los archivos manteniendo esta estructura: `index.html`, carpeta `api/`, carpeta `supabase/`, `vercel.json`, `ADMIN_SETUP.sql` y este archivo.
+3. Haz commit y espera el despliegue automático de Vercel.
 
-Los usuarios creados posteriormente en Authentication se registran automáticamente como `seller` por el trigger del esquema. No asignes el rol admin a vendedores.
+## Paso 2 — Configurar variables privadas en Vercel
+En Vercel → proyecto `phone-stock` → Settings → Environment Variables, agrega:
+- `SUPABASE_URL` = `https://TU_PROYECTO.supabase.co` (sin `/rest/v1/` al final).
+- `SUPABASE_ANON_KEY` = la publishable key `sb_publishable_...` del proyecto.
+- `SUPABASE_SERVICE_ROLE_KEY` = la clave `service_role`/secret del proyecto, tomada directamente desde Supabase API Keys.
 
-## Paso 2 — publicar en Vercel
-1. Sube el contenido de esta carpeta a un repositorio privado de GitHub (o importa el repositorio en Vercel).
-2. En Vercel, selecciona **Add New → Project** e importa el repositorio.
-3. Deja Framework Preset como **Other** y Root Directory como la carpeta que contiene `index.html`.
-4. Pulsa **Deploy**. Es una web estática: no requiere `service_role` ni secretos en variables de entorno.
-5. Abre la URL de Vercel e inicia sesión con la cuenta creada en Supabase.
+IMPORTANTE: la clave service role/secret es privada. No la pegues en el código, GitHub, chats ni `index.html`. Guárdala únicamente como variable de entorno de Vercel. No uses esta clave en el navegador. Después de guardarlas, haz un nuevo Deploy (Redeploy) para que la función la reciba.
 
-La URL del proyecto y la publishable key están configuradas en `index.html`. La publishable key está diseñada para uso público; la protección de datos depende de RLS y de las funciones SQL con comprobación de rol.
+## Paso 3 — URL de recuperación
+En Supabase → Authentication → URL Configuration:
+- Site URL: `https://phone-stock-git-main-ai-collections-manager.vercel.app`
+- Redirect URLs: `https://phone-stock-git-main-ai-collections-manager.vercel.app/**`
 
-## Paso 3 — cuentas de vendedores
-1. En Supabase → Authentication → Users → Add user, crea una cuenta por vendedor.
-2. Comparte las credenciales de forma segura con cada persona.
-3. Cada usuario nuevo queda como `seller` automáticamente.
+## Paso 4 — Uso
+1. Inicia sesión con la cuenta que ya tiene rol `admin`.
+2. Abre “Gestión de usuarios”.
+3. Completa nombre, correo, contraseña inicial y rol; pulsa “Crear usuario”.
+4. Comparte la contraseña inicial por un canal privado. El usuario podrá cambiarla con “¿Olvidaste tu contraseña?” después de iniciar sesión.
+5. Usa Activar/Desactivar para suspender o reactivar cuentas.
 
-## Seguridad
-- Nunca colocar la `service_role` / secret key en `index.html`, GitHub ni navegador.
-- Los vendedores consultan `products_catalog`, que no contiene `pro_price`.
-- El acceso al precio PRO se realiza solo por `admin_products()`, que valida el rol en el servidor.
-- Las operaciones administrativas vuelven a validar el rol en funciones SQL.
-- Mantén activas las políticas RLS del esquema.
+Las cuentas se crean confirmadas por el administrador; no dependen del envío de correos de confirmación. La recuperación sí utiliza el servicio de correo de Supabase y está sujeta a los límites de correo del plan gratuito.
 
-## Validación antes de uso real
-- Probar inicio de sesión admin y vendedor.
-- Confirmar que el vendedor no recibe ni puede consultar el precio PRO.
-- Cambiar un precio como admin y comprobar que aparece al recargar desde otro dispositivo.
-- Probar desde una ventana privada y un teléfono.
+## Límites y costos
+Esta entrega no requiere instalar paquetes ni contratar un servicio externo. Utiliza una función Node.js de Vercel y los endpoints de administración de Supabase. Los planes gratuitos tienen cuotas y límites variables; revisa el panel Usage de ambos proveedores. No se debe cambiar a un plan pagado sin autorización.
 
-Nota: el entorno de trabajo no tiene salida de red disponible, por lo que la conexión REST y el despliegue externo no pudieron verificarse desde aquí. La aplicación quedó preparada con la URL y publishable key proporcionadas; falta crear la cuenta admin, publicar en Vercel y realizar las pruebas de aceptación.
+## Seguridad y validación
+- No publicar nunca la clave service role/secret.
+- El servidor comprueba el token de sesión y el rol admin en cada llamada.
+- Los vendedores no pueden llamar a la gestión de usuarios.
+- Las consultas de vendedor continúan usando la vista `products_catalog`, sin precio PRO.
+- Antes de uso real, probar: creación de vendedor, creación de administrador (solo si se necesita), inicio de sesión de cada rol, desactivación y reactivación, recuperación de contraseña y acceso directo a `/api/admin-users` sin sesión (debe responder 401).
+
+## Nota
+El entorno de desarrollo no puede comprobar el estado del proyecto remoto ni ejecutar el despliegue en la cuenta del usuario. Esta actualización queda preparada; la configuración de las variables privadas y el despliegue deben realizarse en la cuenta del propietario.
